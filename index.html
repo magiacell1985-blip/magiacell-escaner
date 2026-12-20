@@ -1,0 +1,191 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAGIACELL - Escáner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:20px;
+  background:#101820;
+  color:white;
+  font-family:Arial,sans-serif;
+  text-align:center;
+}
+.contenedor{
+  max-width:500px;
+  margin:auto;
+}
+h1{color:#35d6c0;margin-top:20px}
+.subtitulo{color:#b9c5d0}
+.panel{
+  background:#1b2a38;
+  border-radius:16px;
+  padding:18px;
+  margin-top:20px;
+}
+#lector{
+  width:100%;
+  overflow:hidden;
+  border-radius:12px;
+}
+button{
+  width:100%;
+  padding:15px;
+  margin-top:12px;
+  border:0;
+  border-radius:10px;
+  background:#16bfa8;
+  color:#071b20;
+  font-size:16px;
+  font-weight:bold;
+}
+button:disabled{opacity:.5}
+input{
+  width:100%;
+  padding:14px;
+  margin-top:10px;
+  border-radius:9px;
+  border:1px solid #526475;
+  background:#0d1720;
+  color:white;
+  font-size:15px;
+}
+.resultado{
+  background:#0d1720;
+  padding:15px;
+  border-radius:10px;
+  margin-top:15px;
+  overflow-wrap:anywhere;
+}
+#estado{color:#35d6c0;margin-top:12px}
+</style>
+</head>
+
+<body>
+<div class="contenedor">
+
+<h1>MAGIACELL</h1>
+<p class="subtitulo">Escáner inteligente QR y códigos de barras</p>
+
+<div class="panel">
+  <h3>LECTOR DE CÓDIGOS</h3>
+  <div id="lector"></div>
+  <button id="iniciar" onclick="iniciarEscaner()">ACTIVAR CÁMARA</button>
+  <button onclick="detenerEscaner()" style="background:#34495e;color:white">DETENER CÁMARA</button>
+  <p id="estado">Cámara apagada</p>
+</div>
+
+<div class="panel">
+  <h3>CÓDIGO DETECTADO</h3>
+  <div class="resultado" id="resultado">Esperando lectura...</div>
+  <button onclick="enviarCodigo()">ENVIAR A MAGIACELL</button>
+</div>
+
+<div class="panel">
+  <h3>CONEXIÓN CON EL ERP</h3>
+  <p class="subtitulo">Aquí configuraremos la dirección de nuestra aplicación MAGIACELL.</p>
+  <input id="urlERP" type="url" placeholder="Pega aquí la dirección de MAGIACELL">
+</div>
+
+</div>
+
+<script>
+let lector = null;
+let codigoDetectado = "";
+let activo = false;
+
+async function iniciarEscaner(){
+  if(typeof Html5Qrcode === "undefined"){
+    document.getElementById("estado").textContent =
+      "No se pudo cargar el lector. Revisa Internet.";
+    return;
+  }
+
+  try{
+    if(activo) await detenerEscaner();
+
+    lector = new Html5Qrcode("lector",{
+      formatsToSupport:[
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.DATA_MATRIX
+      ]
+    });
+
+    const camaras = await Html5Qrcode.getCameras();
+
+    if(!camaras.length){
+      throw new Error("No se encontró una cámara.");
+    }
+
+    const trasera = camaras.find(c =>
+      /back|rear|environment|trasera/i.test(c.label)
+    );
+
+    const camara = trasera ? trasera.id : camaras[camaras.length-1].id;
+
+    await lector.start(
+      camara,
+      {fps:10,qrbox:{width:250,height:180}},
+      async (codigo)=>{
+        codigoDetectado = codigo;
+        document.getElementById("resultado").textContent = codigo;
+        document.getElementById("estado").textContent = "¡Código leído correctamente!";
+        await detenerEscaner();
+      },
+      ()=>{}
+    );
+
+    activo = true;
+    document.getElementById("estado").textContent = "Cámara activa. Enfoca el código.";
+  }catch(error){
+    activo = false;
+    document.getElementById("estado").textContent =
+      "No se pudo activar la cámara. Revisa los permisos.";
+  }
+}
+
+async function detenerEscaner(){
+  if(lector && activo){
+    try{
+      await lector.stop();
+      lector.clear();
+    }catch(error){}
+  }
+  activo = false;
+  document.getElementById("estado").textContent = "Cámara apagada";
+}
+
+function enviarCodigo(){
+  if(!codigoDetectado){
+    alert("Primero debes escanear un código.");
+    return;
+  }
+
+  const url = document.getElementById("urlERP").value.trim();
+
+  if(!url || !/^https:\/\/.+\/exec(?:\?.*)?$/.test(url)){
+    alert("Primero necesitaremos configurar la dirección de MAGIACELL ERP.");
+    return;
+  }
+
+  const destino = new URL(url);
+  destino.searchParams.set("codigo",codigoDetectado);
+  window.location.href = destino.toString();
+}
+</script>
+
+</body>
+</html>
